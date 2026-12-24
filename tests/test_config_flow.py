@@ -26,6 +26,7 @@ MOCK_USER_INPUT: dict[str, object] = {
     "fetch_sensor_areas": True,
     "fetch_sensors": True,
     "fetch_lights": True,
+    "fetch_managed_plugs": True,
     "fetch_covers": True,
     "fetch_scenarios": True,
     "fetch_thermostats": True,

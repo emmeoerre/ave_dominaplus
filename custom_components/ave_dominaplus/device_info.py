@@ -14,6 +14,7 @@ from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, Device
 from .const import (
     AVE_FAMILY_ANTITHEFT_AREA,
     AVE_FAMILY_DIMMER,
+    AVE_FAMILY_MANAGED_PLUG,
     AVE_FAMILY_MOTION_SENSOR,
     AVE_FAMILY_ONOFFLIGHTS,
     AVE_FAMILY_SCENARIO,
@@ -97,6 +98,8 @@ def _endpoint_model(family: int) -> str:
     """Return an endpoint model label based on AVE family."""
     if family == AVE_FAMILY_THERMOSTAT:
         return "AVE dominaplus thermostat"
+    if family == AVE_FAMILY_MANAGED_PLUG:
+        return "AVE dominaplus managed plug"
     group = _FAMILY_TO_GROUP.get(family)
     if group:
         return _GROUP_MODELS[group]
@@ -107,6 +110,8 @@ def _endpoint_group_key(family: int, ave_device_id: int) -> str:
     """Return stable grouping key for endpoint devices under the hub."""
     if family in (AVE_FAMILY_ONOFFLIGHTS, AVE_FAMILY_DIMMER):
         return f"light_{family}_{ave_device_id}"
+    if family == AVE_FAMILY_MANAGED_PLUG:
+        return f"managed_plug_{ave_device_id}"
     if family in (
         AVE_FAMILY_SHUTTER_ROLLING,
         AVE_FAMILY_SHUTTER_SLIDING,
@@ -138,6 +143,10 @@ def _endpoint_naming(
 ) -> tuple[str | None, str | None, dict[str, str] | None]:
     """Return explicit or translated endpoint device naming metadata."""
     clean_name = _clean_ave_device_name(ave_name)
+    if family == AVE_FAMILY_MANAGED_PLUG:
+        if clean_name:
+            return clean_name, None, None
+        return None, "managed_plug", {"id": str(ave_device_id)}
     if family in (AVE_FAMILY_ONOFFLIGHTS, AVE_FAMILY_DIMMER):
         if clean_name:
             return clean_name, None, None

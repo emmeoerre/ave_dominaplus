@@ -40,6 +40,10 @@ def _build_step_user_data_schema(defaults: dict[str, Any] | None = None) -> vol.
                 default=defaults.get("on_off_lights_as_switch", True),
             ): bool,
             vol.Required(
+                "fetch_managed_plugs",
+                default=defaults.get("fetch_managed_plugs", True),
+            ): bool,
+            vol.Required(
                 "fetch_thermostats",
                 default=defaults.get("fetch_thermostats", True),
             ): bool,
@@ -134,6 +138,7 @@ class AveWsConfigFlow(ConfigFlow, domain=DOMAIN):
             "fetch_sensor_areas": True,
             "fetch_sensors": True,
             "fetch_lights": True,
+            "fetch_managed_plugs": True,
             "fetch_covers": True,
             "fetch_scenarios": True,
             "fetch_thermostats": True,

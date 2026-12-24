@@ -9,6 +9,7 @@
           "get_entities_names": "Usa i nomi dal webserver",
           "fetch_sensor_areas": "Importa le aree antifurto",
           "fetch_sensors": "Importa i sensori antifurto individuali",
+          "fetch_managed_plugs": "Importa le prese comandate",
           "fetch_lights": "Importa le luci",
           "lights_options": "Opzioni luci",
           "fetch_covers": "Importa le tapparelle",
@@ -33,6 +34,7 @@
           "get_entities_names": "Usa i nomi dal webserver",
           "fetch_sensor_areas": "Importa le aree antifurto",
           "fetch_sensors": "Importa i sensori antifurto individuali",
+          "fetch_managed_plugs": "Importa le prese comandate",
           "fetch_lights": "Importa le luci",
           "lights_options": "Opzioni luci",
           "fetch_covers": "Importa le tapparelle",
@@ -61,6 +63,7 @@
           "get_entities_names": "Usa i nomi dal webserver",
           "fetch_sensor_areas": "Importa le aree antifurto",
           "fetch_sensors": "Importa i sensori antifurto individuali",
+          "fetch_managed_plugs": "Importa le prese comandate",
           "fetch_lights": "Importa le luci",
           "lights_options": "Opzioni luci",
           "fetch_covers": "Importa le tapparelle",
@@ -101,6 +104,7 @@
     "antitheft_areas": { "name": "Aree antintrusione Dominaplus" },
     "scenarios": { "name": "Scenari Dominaplus" },
     "light": { "name": "Luce {id}" },
+    "managed_plug": { "name": "Presa comandata {id}" },
     "dimmer": { "name": "Dimmer {id}" },
     "shutter": { "name": "Tapparella {id}" },
     "blind": { "name": "Veneziana {id}" },
@@ -122,6 +126,7 @@
       "scenario_run": { "name": "Esegui" }
     },
     "sensor": {
+      "power": { "name": "Potenza" },
       "thermostat_offset": { "name": "Offset" }
     }
   }
