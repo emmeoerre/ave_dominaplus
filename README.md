@@ -8,7 +8,7 @@ uses WebSocket updates. You can use it without an AVE Cloud account.
 [Power and energy](#power-and-energy) · [Troubleshooting](#troubleshooting) ·
 [Example automations](#example-automations)
 
-> **Experimental in this branch** — Managed plugs and automatic power sensors
+> **Experimental in v1.7.0-beta1** — Managed plugs and automatic power sensors
 > have been tested with simulated AVE messages. We still need feedback from
 > installations with compatible hardware. See [issue #40](https://github.com/emmeoerre/ave_dominaplus/issues/40).
 
