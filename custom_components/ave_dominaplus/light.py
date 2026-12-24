@@ -189,6 +189,10 @@ def update_light(
         server.lights[unique_id] = light
         server.async_add_lg_entities([light])
 
+    # Only device-list records supply a name, which may be empty.
+    if name is not None:
+        server.power_sources[ave_device_id] = light
+
 
 class DimmerLight(LightEntity):
     """Representation of an AVE dimmer light."""

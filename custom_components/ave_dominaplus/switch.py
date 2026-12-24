@@ -1,4 +1,4 @@
-"""Binary sensor platform for AVE dominaplus integration."""
+"""Switch platform for AVE dominaplus integration."""
 
 import logging
 from typing import Any
@@ -11,7 +11,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import ws_commands
-from .const import AVE_FAMILY_ONOFFLIGHTS
+from .const import AVE_FAMILY_MANAGED_PLUG, AVE_FAMILY_ONOFFLIGHTS
 from .device_info import (
     build_endpoint_device_info,
     ensure_lighting_parent_device,
@@ -28,7 +28,7 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up AVE dominaplus binary sensors.
+    """Set up AVE dominaplus switches.
 
     Args:
         _hass: Home Assistant instance.
@@ -64,12 +64,15 @@ async def adopt_existing_sensors(server: AveWebServer, entry: ConfigEntry) -> No
             if entity.unique_id not in server.switches:
                 # Create a new sensor instance
                 family = int(entity.unique_id.split("_")[2])
+                # Plugs are created from the current device list, never a stale ID.
+                if family != AVE_FAMILY_ONOFFLIGHTS:
+                    continue
                 ave_device_id = int(entity.unique_id.split("_")[3])
                 ave_name = (
                     entity.original_name if server.settings.get_entity_names else None
                 )
 
-                sensor = LightSwitch(
+                sensor = AveSwitch(
                     unique_id=entity.unique_id,
                     family=family,
                     ave_device_id=ave_device_id,
@@ -112,6 +115,9 @@ def update_switch(
     if family == AVE_FAMILY_ONOFFLIGHTS:
         if not server.settings.fetch_lights:
             return
+    elif family == AVE_FAMILY_MANAGED_PLUG:
+        if not server.settings.fetch_managed_plugs:
+            return
     else:
         _LOGGER.debug(
             " Not updating switch for family %s, device_id %s",
@@ -126,7 +132,7 @@ def update_switch(
     already_exists = unique_id in server.switches
     if already_exists:
         # Update the existing sensor's state
-        switch: LightSwitch = server.switches[unique_id]
+        switch: AveSwitch = server.switches[unique_id]
         if device_status >= 0:
             switch.update_state(device_status)
         if name is not None and server.settings.get_entity_names:
@@ -134,12 +140,15 @@ def update_switch(
         if address_dec is not None:
             switch.set_address_dec(address_dec)
     else:
-        # Create a new switch sensor
+        # Only discovery supplies a name (possibly empty). Ignore unsolicited
+        # status frames for outlets missing from the device list.
+        if family == AVE_FAMILY_MANAGED_PLUG and name is None:
+            return
         entity_ave_name = None
         if name is not None and server.settings.get_entity_names:
             entity_ave_name = name
 
-        switch = LightSwitch(
+        switch = AveSwitch(
             unique_id=unique_id,
             is_on=device_status,
             family=family,
@@ -154,9 +163,13 @@ def update_switch(
         server.switches[unique_id] = switch
         server.async_add_sw_entities([switch])  # Add the new sensor to Home Assistant
 
+    # Only device-list records supply a name, which may be empty.
+    if name is not None:
+        server.power_sources[ave_device_id] = switch
 
-class LightSwitch(SwitchEntity):
-    """Representation of a light switch."""
+
+class AveSwitch(SwitchEntity):
+    """Representation of a binary light or managed plug."""
 
     _attr_has_entity_name = True
     _attr_name = None
@@ -173,7 +186,7 @@ class LightSwitch(SwitchEntity):
         ave_name: str | None = None,
         address_dec: int | None = None,
     ) -> None:
-        """Initialize the motion detection sensor."""
+        """Initialize the AVE switch."""
         self._unique_id = unique_id
         self._is_on = is_on
         self.ave_device_id = ave_device_id
@@ -235,6 +248,8 @@ class LightSwitch(SwitchEntity):
     @property
     def device_class(self) -> SwitchDeviceClass | None:
         """Return the device class of the sensor."""
+        if self.family == AVE_FAMILY_MANAGED_PLUG:
+            return SwitchDeviceClass.OUTLET
         return SwitchDeviceClass.SWITCH
 
     @property
@@ -270,7 +285,7 @@ class LightSwitch(SwitchEntity):
             self._write_state_or_defer()
 
     def _sync_device_info(self, ave_name: str | None = None) -> None:
-        """Sync device registry metadata for this light switch endpoint."""
+        """Sync device registry metadata for this switch endpoint."""
         updated_device_info = build_endpoint_device_info(
             self._webserver,
             self.family,

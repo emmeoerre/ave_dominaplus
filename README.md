@@ -1,179 +1,210 @@
-# 🌟 AVE Dominaplus Integration for Home Assistant
+# AVE Dominaplus for Home Assistant
 
-Control your AVE Dominaplus home automation system directly from Home Assistant! This integration uses WebSocket communication with the AVE webserver for a **completely asynchronous** and **100% local** setup.
+Control lights, managed plugs, shutters and thermostats, run scenarios and
+monitor motion through your AVE webserver. The integration runs locally and
+uses WebSocket updates. You can use it without an AVE Cloud account.
 
----
+[Installation](#installation) · [Supported devices](#supported-devices) ·
+[Power and energy](#power-and-energy) · [Troubleshooting](#troubleshooting) ·
+[Example automations](#example-automations)
 
-## 📋 Requirements
+> **Experimental in v1.7.0-beta1** — Managed plugs and automatic power sensors
+> have been tested with simulated AVE messages. We still need feedback from
+> installations with compatible hardware. See [issue #40](https://github.com/emmeoerre/ave_dominaplus/issues/40).
 
-- An **AVE webserver device** installed and accessible from your Home Assistant instance.
-- Only tested with the **"autologin" setting** enabled in the webserver.
-- **AVE Cloud configuration is NOT required**.
-- **Alarm units** connected to the webserver (required for motion sensors and alarm zones).
+## Installation
 
-## 🔎 Dependency transparency
+### Before you start
 
-This integration is intentionally lightweight and local-first:
+- [HACS metadata](hacs.json) specifies Home Assistant 2025.2.4 or later
+  and HACS 2.0.5 or later for HACS installation.
+- Home Assistant must be able to reach the AVE webserver over local HTTP
+  and WebSocket (`ws://<host>:14001`). The integration uses `/bridge.php`,
+  `/revealcode.php` and `/systeminfo.php` for setup and device information.
+- Testing has used webservers with **autologin** enabled. The integration
+  does not implement a browser login flow.
+- Motion sensors and alarm areas require compatible alarm units connected to
+  the AVE webserver.
 
-- It communicates with the AVE webserver over local network protocols only (WebSocket + local HTTP endpoints).
-- It uses asynchronous networking through the Home Assistant Python stack (`aiohttp`).
-- XML payloads from AVE endpoints are parsed with `defusedxml` for safer parsing.
-- It does not require AVE cloud APIs or a vendor cloud SDK.
+### Install and connect
 
----
+**HACS** — Search for **AVE Dominaplus** in HACS and download it.
+If it isn't listed, add `https://github.com/emmeoerre/ave_dominaplus` as a
+custom repository of type **Integration**.
 
-## 🚀 Installation
+**Manual installation** — Copy the `custom_components/ave_dominaplus`
+folder from the [release](https://github.com/emmeoerre/ave_dominaplus/releases)
+into the `custom_components` directory under your Home Assistant configuration
+folder. Check that `custom_components/ave_dominaplus/manifest.json` exists.
 
-1. Install the integration via HACS (recommended) or manually copy the files to your `custom_components` directory.
-2. At this point Home Assistant may autodiscover the AVE webserver and show a configuration prompt. If you see it, open that prompt and continue from there.
-3. If no autodiscovery prompt appears go to **Settings → Devices & Services → Add Integration**. Search for **"AVE Dominaplus"** and select it manually.
-4. In the configuration prompt provide the webserver IP address and configure additional settings as needed.
+After either installation method, connect to the webserver.
 
-### Configuration parameters
+1. Restart Home Assistant.
+2. Open **Settings → Devices & services**. Configure the discovered AVE
+   webserver, or choose **Add integration → AVE Dominaplus**.
+3. Confirm the webserver's IPv4 address or hostname, choose which devices to
+   import and submit the form. Look for the **Status** connectivity sensor on
+   the Dominaplus hub.
 
-During setup/reconfigure you can tune these options:
+To change these settings later, open the AVE entry menu and select
+**Reconfigure**. Check the address and all options before saving.
 
-- `ip_address`: IP address of the AVE webserver.
-- `fetch_lights`: Enable on/off lights and dimmers.
-- `on_off_lights_as_switch`: Expose family-1 on/off lights as `switch` instead of `light`.
-- `fetch_covers`: Enable shutter/cover entities.
-- `fetch_thermostats`: Enable thermostat climate entities and related offset entities.
-- `fetch_scenarios`: Enable scenarios devices and related entities.
-- `fetch_sensor_areas`: Enable alarm area binary sensors.
-- `fetch_sensors`: Enable individual alarm sensor entities (discovered when they first report events).
-- `get_entities_names`: If enabled, use AVE names for device labels instead of translated generated labels.
+## Supported devices
 
-### Installation/network parameters
+| AVE device | Home Assistant entities and controls | Setup option |
+| --- | --- | --- |
+| Webserver | Hub connectivity binary sensor | Always present |
+| On/off light | Switch by default. Turn off **On/Off lights as switches** to create lights instead. | Get lights |
+| Dimmer | Light with on/off and brightness controls | Get lights |
+| Managed plug (experimental) | Outlet switch with on, off, toggle and live state | Get managed plugs |
+| Metered light, dimmer or plug (experimental) | [Power sensor in watts](#power-and-energy) on the same device | Follows the device's setting |
+| Shutter, blind or window | Cover with open, close and stop controls | Get covers |
+| Thermostat | Climate entity and read-only Offset sensor in °C | Get thermostats |
+| Scenario | Run button and Running binary sensor | Get scenarios |
+| Alarm area | Motion binary sensor | Get antitheft sensor areas |
+| Individual alarm sensor | Motion binary sensor created on its first event | Get individual antitheft sensors |
 
-The integration assumes:
+**Managed plugs** are AVE family 9. **Get managed plugs** is enabled by
+default and works independently of both light settings. To test a plug,
+identify it in the AVE web interface first. Use an empty outlet or a lamp.
+Switch it from each interface and verify the other one updates.
 
-- Home Assistant can reach AVE webserver on local network.
-- WebSocket endpoint is reachable on `ws://<ip_address>:14001`.
-- Local HTTP endpoints like `/bridge.php`, `/revealcode.php`, and `/systeminfo.php` are reachable.
-- AVE webserver autologin mode is enabled (current tested scenario).
+**Covers** report discrete states. Home Assistant shows 0% for closed, 100%
+for open and 50% for intermediate or moving states. Treat 50% as a
+placeholder. The integration cannot set a target percentage.
 
----
+**Thermostats** support Heat (winter), Cool (summer) and Off where available.
+Setting the target temperature selects **Manual**. Select **Schedule** to
+follow the webserver schedule again. Fan speed is read-only. Adjust the
+offset on the physical thermostat.
 
-## 🛠️ Supported Devices
+**Motion sensors** expose `last_revealed` and `last_cleared` timestamps.
+Individual sensors use generated names, so you may want to rename them
+after discovery. Alarm arming and triggered states are outside the scope
+of these motion sensors.
 
-### ✅ Switches (on/off lights)
-- Synced with the **"Get lights"** flag.
-- Supports turning on, off, and toggling.
-- Config toggle allows to choose if they are exposed as lights entities or switch entities.
+Other unsupported features include RGB/RGBW and DALI controls, AVE area
+import, economizer controls and importing AVE energy charts.
 
-### ✅ Dimmers (non‑RGB)
-- Discovered at startup when **Get lights** is enabled.
-- Exposes brightness and supports on/off and level setting.
+## Power and energy
 
-### ✅ Shutters (covers)
-- Discovered when **Get covers** is enabled. Exposed as `cover` entities and support open/close/stop actions and basic position reporting.
+### Find a power sensor
 
-### ✅ Alarm Areas
-- Synced with the **"Get antitheft sensor areas"** flag.
-- Provides motion sensor functionality.
-- Includes **"Last cleared"** and **"Last revealed"** timestamps as attributes.
-- *Note: "Armed" and "Triggered" states are not yet exposed as entities.*
+Open the device in Home Assistant and look for **Power** (W). The sensor
+appears when the webserver first reports a valid watt reading for that
+device, including **0 W**. This works for managed plugs, dimmers and binary
+lights, even when the light appears as a switch.
 
-### ✅ Individual Alarm Sensors
-- Discovered when the first event is triggered.
-- Synced with the **"Get individual antitheft sensors"** flag.
-- The system does not provide names, so sensors are auto-named. It is recommended to set custom
-   names after discovery.
-- These sensors are sensitive and may trigger quickly; configure accordingly.
+An on/off state alone tells us nothing about a device's wattage. Some
+actuators only report switching. After a disconnect, the sensor stays
+unavailable until the webserver reports power again. If you see no reading,
+[check the power diagnostics](#missing-power-readings).
 
-### ✅ Thermostats
-- Discovered when **"Get thermostats"** is enabled in the config flow.
-- For each thermostat the integration creates two entities:
-  * a **climate** entity representing the controller
-  * a **number** entity showing the current temperature offset of the device (–5 °C..+5 °C)
+### Track energy in kWh
 
-#### Climate entity behaviour
-- `Mode` controls the combination of season and on/off state:
-  * `Cool` for summer mode
-  * `Heat` for winter mode
-  * `Off` if the thermostat is powered off (support depends on the device)
-- `Preset` is either `Schedule` (follow the schedule on the webserver)
-  or `Manual` (immediate changes from Home Assistant). Changing the
-  target temperature from HA will automatically switch the preset to
-  `Manual`, mimicking the vendor app behaviour.
-- `Fan mode` reflects the fancoil speed reported by the zone; it is **read‑only**.
+The integration reports instantaneous power in **watts**. Home Assistant can
+estimate energy in **kilowatt-hours** from these readings. For example, a
+100 W lamp running for two hours uses 0.2 kWh.
 
-#### Offset sensor
-- A read‑only number sensor is created for each thermostat exposing the
-  device’s current offset.
-- The offset **cannot be modified from Home Assistant**; it must be set on the
-  physical thermostat itself.  The sensor simply mirrors the value reported
-  by the device.
+**From the Energy dashboard** — In **Settings → Dashboards → Energy**, add
+an individual device and select its **Power** sensor. Save and, if prompted,
+choose **Create** or **Use sensor** to reuse an existing total. See the
+[Home Assistant Energy FAQ](https://www.home-assistant.io/docs/energy/faq/#using-a-power-sensor-or-a-flow-rate-sensor).
 
-### ✅ Scenarios
-- Discovered at startup from `LI2` when **"Get scenarios"** is enabled.
-- Each scenario gets its own device in Home Assistant with two entities:
-  * a **button** entity to execute the scenario
-  * a **binary_sensor** entity reporting whether the scenario is currently running
+**With an Integral helper** — Use this route if the dashboard only accepts
+energy sensors or if you want to choose the calculation method. You only
+need one helper per power sensor.
 
----
+1. Go to **Settings → Devices & services → Helpers → Create helper** and
+   search for **Integral** (Riemann sum).
+2. Choose the device's **Power** sensor in W and give the helper a name,
+   such as `Desk lamp energy`.
+3. Set **Metric prefix** to `k` and **Integration time** to hours (`h`).
+   Choose **Left** for a load that switches between steady levels, such
+   as a lamp. **Trapezoidal** suits frequently sampled, gradually changing
+   loads.
+4. Optionally set **Max sub-interval** to five minutes to update the total
+   during long periods of constant power. This uses the last known reading
+   without requesting a new measurement from AVE.
+5. Save, check that the new sensor displays **kWh**, then select it under
+   individual devices in the Energy dashboard.
 
-## 🔜 Not yet supported (contributors welcome!)
+The [Integral helper](https://www.home-assistant.io/integrations/integration/)
+keeps its total across restarts. Counting starts when the helper is created.
+It cannot recover earlier AVE history, and sparse readings or connection
+gaps can affect the estimate.
 
-Other devices are not yet supported either for lack of time or lack of devices at hand
+## Names and areas
 
-- **RGB Lights**
-- **Areas**: Feel free to come with a plan to add AVE areas and device area assignments without clashing with the HA areas
-- **Economizers**: Not yet supported
-- **Metered outlets**: Not yet supported
+**Use names from webserver** uses AVE names where available. Turn it off to
+use translated labels such as `Light 34`, `Managed plug 12` or `Thermostat 7`.
+Primary entities use the device name. Additional entities have labels such as
+**Power**, **Run**, **Running** and **Offset**.
 
----
+Home Assistant assigns entity IDs on creation. The integration preserves
+existing IDs and user-defined names when updating device labels. Unnamed
+primary entities inherit the device's area. On setup, the integration moves
+legacy area assignments to the device if its area is unset or matches.
 
-## 🏷️ About Device Names
+If Home Assistant warns that an entity has an area but no name of its own,
+set the intended area on the device and clear the entity's area. Give the
+entity a separate name if it needs its own area.
 
-The **Use names from webserver** option controls device labels. When enabled,
-supported endpoints use names from the Dominaplus configuration. When disabled,
-the integration uses translated labels such as `Light 34`, `Shutter 12`, and
-`Thermostat 7`.
+## Troubleshooting
 
-Primary entities use the device name without repeating it. Secondary entities
-use translated labels such as `Run`, `Running`, `Offset`, and `Status`.
+### Missing power readings
 
-Home Assistant assigns entity IDs when entities are first created. Upgrading the
-integration does not rename existing entity IDs, so automations and dashboards
-continue to work. New installations receive the cleaner naming scheme. Names set
-by a user in Home Assistant are preserved for both entities and devices.
+1. Check that the corresponding light or plug is enabled and appears in
+   Home Assistant. Look for watts on that same device in the AVE interface
+   while a load is running.
+2. Open **Settings → Devices & services → AVE Dominaplus**. Select
+   **Download diagnostics** from the entry menu and find `runtime.power`.
+3. Compare the readings below with the AVE interface. Counts start again
+   when the integration reloads.
 
-Primary entities also inherit their device's area. On setup, legacy area
-assignments on unnamed primary entities are moved to the AVE endpoint device
-when its area is unset or already matches. Entity IDs and names are preserved.
+| Diagnostic field | What to check |
+| --- | --- |
+| `eligible_devices` | Number of discovered, enabled plugs, lights and dimmers. This includes devices without meters. |
+| `messages_received` | Total power messages received. Zero means no reports have arrived yet. |
+| `invalid_messages` | Reports the integration could not parse. |
+| `unmatched_messages` | Reports that could not be linked to a known, enabled control. |
+| `devices` | Each reporting device's ID, family, report count and latest watts. Families 1, 2 and 9 are lights, dimmers and managed plugs respectively. |
 
-If Home Assistant reports **"Entity has an area but no name of its own"** and
-the device and entity have conflicting areas, choose the intended area on the
-device and clear the entity's area so it inherits from the device. If the entity
-needs a separate area, give it its own name in its entity settings instead.
+For a power issue, include the integration and Home Assistant versions,
+whether AVE shows watts, and the relevant `runtime.power` fields. Review
+diagnostics for private information before sharing. A full log is usually
+unnecessary for this check.
 
----
+### Other issues
 
-## ❓ Frequently asked questions
+- **Missing devices** — Check the [setup options](#supported-devices) and
+  reload the entry. Individual alarm sensors need an event before discovery.
+  Some alarm units resume reporting only after a normal arm/disarm cycle
+  following a power outage.
+- **Disconnected hub** — The integration requests device and status snapshots
+  on connection, then receives live updates. It retries dropped connections.
+  If **Status** stays disconnected, check local network access and reload
+  the entry.
+- **Thermostat changes made on the wall** — Some webservers do not reflect
+  local target changes. Compare the AVE web interface with Home Assistant
+  and see [issue #35](https://github.com/emmeoerre/ave_dominaplus/issues/35).
+- **Duplicate entities after editing the AVE configuration** — Removing a
+  device can renumber other AVE device IDs. Check affected automations and
+  see [issue #15](https://github.com/emmeoerre/ave_dominaplus/issues/15).
+- **Multiple installations** — Multiple webservers for one installation are
+  supported. Separate installations may have conflicting device IDs.
 
-### I don’t see certain device types after installation
-First verify the device type is listed under “Supported Devices” above. If
-it is supported and still not visible, reconfigure the integration in Home
-Assistant (Settings → Devices & Services → your AVE entry → ⋮ menu →
-Reconfigure).  Items added in a newer version may not appear until the entry
-has been re‑configured.
+## Example automations
 
+Replace the example entity IDs with your own. The first example assumes
+the corridor light is exposed as a light. For a switch, use `switch.turn_on`
+and the corresponding `switch.` entity ID.
 
-## ⚙️ Data update model
-
-- Main state updates are push-based over WebSocket subscriptions.
-- At connection/startup, the integration requests initial snapshots (device list and selected family/state queries).
-- If WebSocket connectivity drops, the integration attempts reconnection.
-
-
-## 💡 Example automations
-
-### Motion area turns on a light
+### Turn on a corridor light on motion
 
 ```yaml
 automation:
-  - alias: AVE - Turn on corridor light on alarm area motion
+  - alias: AVE - Turn on corridor light on motion
     triggers:
       - trigger: state
         entity_id: binary_sensor.ave_dominaplus_antitheft_area_12
@@ -184,7 +215,7 @@ automation:
           entity_id: light.corridoio
 ```
 
-### Close shutters when leaving home
+### Close shutters when everyone leaves
 
 ```yaml
 automation:
@@ -192,7 +223,7 @@ automation:
     triggers:
       - trigger: state
         entity_id: group.family
-        to: not_home
+        to: "not_home"
     actions:
       - action: cover.close_cover
         target:
@@ -202,64 +233,22 @@ automation:
             - cover.cucina
 ```
 
+## Removal
 
-## 🧭 Use cases
+Remove the AVE entry from **Settings → Devices & services**. Uninstall the
+integration in HACS or remove the manually installed
+`custom_components/ave_dominaplus` directory, then restart Home Assistant.
+Review any energy helpers or automations that used the removed entities.
 
-- Keep existing AVE DominaPlus installation while adding richer automations in Home Assistant.
-- Build mixed automations that combine AVE devices with non-AVE devices (presence, weather, voice assistants).
-- Centralize climate, shutters, and lighting control in a single Home Assistant dashboard.
+## Support and development
 
+Search [existing issues](https://github.com/emmeoerre/ave_dominaplus/issues)
+before opening a report. Use the issue template or join the
+[community Discord](https://discord.gg/PQ52jwV6BX).
 
-## ⚠️ Known Issues
-### Multiple webservers for different plants
-- Multiple webservers for different plants are not supported yet. Multiple controllers for the same plant are supported, but separate plant setups may cause device ID clashes. Support for multi‑plant setups is under development.
+The integration uses Home Assistant's asynchronous `aiohttp` client and
+`defusedxml` for XML parsing. It needs no vendor cloud SDK.
+See the [contributing guide](CONTRIBUTING.md) and
+[VS Code setup for Windows and WSL](docs/development/vscode-windows.md).
 
-### Webserver connection after shutdown
-- The integration attempts to re‑establish the WebSocket connection if it is lost. If the connection does not recover, manually reload the integration or restart Home Assistant.
-
-### Individual sensor alarm states after power outage
-- After a webserver or alarm unit reboot, sensors may require a brief arm/disarm cycle before they start reporting state updates. This behavior is caused by the alarm system firmware, not the integration.
-
-### Duplicate entities after plant changes
-- Duplicate entities may appear after changes to plants in the AVE DominaPlus configurator. This is especially likely if a device is deleted, which can change subsequent device IDs. A fix for this issue is tracked here: [#15](https://github.com/emmeoerre/ave_dominaplus/issues/15)
-
-
-## 🗑️ Removal instructions
-
-To remove the integration cleanly:
-
-1. In Home Assistant go to **Settings → Devices & Services** and remove the AVE Dominaplus config entry.
-2. If installed via HACS, uninstall it from HACS.
-3. If installed manually, delete the folder `custom_components/ave_dominaplus`.
-4. Restart Home Assistant.
-5. Optionally review the entity/device registry for stale objects left by older versions and remove them.
-
-## 🆘 How to ask for help
-
-Before opening an issue:
-
-* Make sure the integration is up to date.
-* Check the **FAQ** and **Known Issues** sections above; your question may already be answered.
-
-When creating a GitHub issue:
-
-* Search for an existing issue describing the same problem and add additional information there instead
-  of opening a duplicate.
-* Do **not** post on unrelated issues; off-topic comments may be removed.
-* Follow the template provided
-
-
----
-
-## 🤝 Contributing & developing
-
-Contributions are welcome! If you encounter issues or have feature requests, feel free to open an issue or submit a pull request on GitHub.
-You can join our [discord server](https://discord.gg/PQ52jwV6BX)
-
-Development setup and debugging guide (VS Code on Windows + WSL): [docs/development/vscode-windows.md](docs/development/vscode-windows.md)
-
----
-
-## 📜 License
-
-This project is licensed under the **MIT License**. See the `LICENSE` file for more details.
+Released under the [MIT License](LICENSE).

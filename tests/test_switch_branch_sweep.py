@@ -9,7 +9,7 @@ import pytest
 
 from custom_components.ave_dominaplus.const import AVE_FAMILY_ONOFFLIGHTS
 from custom_components.ave_dominaplus.switch import (
-    LightSwitch,
+    AveSwitch,
     adopt_existing_sensors,
     async_setup_entry,
 )
@@ -129,7 +129,7 @@ def test_switch_properties_mutators_and_write_paths(hass) -> None:
     server = make_server(hass)
     server.mac_address = "aa:bb:cc:dd:ee:ff"
     server._set_connected(True)
-    entity = LightSwitch("uid", AVE_FAMILY_ONOFFLIGHTS, 11, 0, server)
+    entity = AveSwitch("uid", AVE_FAMILY_ONOFFLIGHTS, 11, 0, server)
     entity.async_write_ha_state = Mock()
 
     assert entity.available is True

@@ -77,11 +77,17 @@ async def test_async_get_config_entry_diagnostics_masks_sensitive_data() -> None
         thermostats={},
         all_thermostats_raw={},
         numbers={},
+        power_sources={},
+        power_sensors={},
+        power_messages=0,
+        power_invalid=0,
+        power_unmatched=0,
         settings=SimpleNamespace(
             get_entity_names=True,
             fetch_sensor_areas=True,
             fetch_sensors=True,
             fetch_lights=True,
+            fetch_managed_plugs=True,
             fetch_covers=True,
             fetch_scenarios=True,
             fetch_thermostats=True,
@@ -114,6 +120,7 @@ async def test_async_get_config_entry_diagnostics_masks_sensitive_data() -> None
     assert "*" in diagnostics["entry"]["options"]["host"]
 
     assert diagnostics["runtime"]["connected"] is True
+    assert diagnostics["runtime"]["feature_flags"]["fetch_managed_plugs"] is True
     assert diagnostics["runtime"]["entity_counts"]["binary_sensors"] == 1
     assert diagnostics["runtime"]["entity_counts"]["switches"] == 2
     assert diagnostics["runtime"]["raw_ldi"][0]["device_name"] != "Kitchen Light"

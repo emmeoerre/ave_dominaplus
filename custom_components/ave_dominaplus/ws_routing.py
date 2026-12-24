@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import TYPE_CHECKING, Any
 
 from .ave_thermostat import AveThermostatProperties
@@ -12,6 +13,7 @@ from .const import (
     AVE_FAMILY_CAMERA,
     AVE_FAMILY_DIMMER,
     AVE_FAMILY_KEYPAD,
+    AVE_FAMILY_MANAGED_PLUG,
     AVE_FAMILY_MOTION_SENSOR,
     AVE_FAMILY_ONOFFLIGHTS,
     AVE_FAMILY_SCENARIO,
@@ -26,6 +28,23 @@ if TYPE_CHECKING:
     from .web_server import AveWebServer
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def manage_pwr(server: AveWebServer, parameters: list[Any]) -> None:
+    """Route a device ID and unsigned whole watts from a PWR notification."""
+    server.power_messages += 1
+    if len(parameters) != 2 or not all(
+        re.fullmatch(r"[0-9]{1,10}", str(value)) for value in parameters
+    ):
+        server.power_invalid += 1
+        return
+
+    device_id, watts = map(int, parameters)
+    source = server.power_sources.get(device_id)
+    if source is None or server.update_power is None:
+        server.power_unmatched += 1
+        return
+    server.update_power(server, source, watts)
 
 
 def manage_upd(
@@ -153,6 +172,8 @@ def manage_upd_ws(
             server.update_switch(server, device_type, device_id, device_status, None)
         else:
             server.update_light(server, device_type, device_id, device_status, None)
+    elif device_type == AVE_FAMILY_MANAGED_PLUG and server.settings.fetch_managed_plugs:
+        server.update_switch(server, device_type, device_id, device_status, None)
     elif device_type == AVE_FAMILY_DIMMER and server.settings.fetch_lights:
         server.update_light(server, device_type, device_id, device_status, None)
     elif (
@@ -213,6 +234,12 @@ def manage_gsf(
                     None,
                 )
 
+    if parameters[0] == str(AVE_FAMILY_MANAGED_PLUG):
+        for record in records:
+            manage_upd_ws(
+                server, AVE_FAMILY_MANAGED_PLUG, int(record[0]), int(record[1])
+            )
+
     if parameters[0] == str(AVE_FAMILY_DIMMER):
         for record in records:
             device_id, device_status = int(record[0]), int(record[1])
@@ -264,6 +291,7 @@ def manage_ldi_li2(
         records,
     )
     server.raw_ldi = []
+    server.power_sources.clear()
     for record in records:
         try:
             device_id, device_name, device_type, address = (
@@ -333,6 +361,11 @@ def manage_ldi_li2(
                         -1,
                         device_name,
                         address_dec,
+                    )
+            elif device_type == AVE_FAMILY_MANAGED_PLUG:
+                if server.settings.fetch_managed_plugs:
+                    server.update_switch(
+                        server, device_type, device_id, -1, device_name, address_dec
                     )
             elif device_type == AVE_FAMILY_DIMMER:
                 server.update_light(
