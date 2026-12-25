@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, call
 
 from custom_components.ave_dominaplus import ws_routing
 from custom_components.ave_dominaplus.const import (
@@ -313,3 +313,68 @@ def test_manage_upd_handles_all_unhandled_upd(hass, caplog) -> None:
         server.update_switch.assert_not_called()
         server.update_light.assert_not_called()
         server.update_cover.assert_not_called()
+
+
+async def test_group_levels_resolve_decimal_addresses(hass: HomeAssistant) -> None:
+    """GRP levels use LI2 addresses and the existing dimmer status scale."""
+    server = _new_server(hass)
+    _wire_callbacks(server)
+    await server.manage_incoming_messages(
+        "li2",
+        [],
+        [
+            ["55", "Kitchen", "2", "17"],
+            ["17", "Hall", "2", "23"],
+            ["3", "Relay", "1", "17"],
+        ],
+    )
+    server.update_light.reset_mock()
+    await server.manage_incoming_messages(
+        "upd", ["GRP", "unused", "017_16||23_0|unknown|55_4|17_32|"], []
+    )
+    await server.manage_incoming_messages("upd", ["grp", "", "17_31"], [])
+    assert server.update_light.call_args_list == [
+        call(server, AVE_FAMILY_DIMMER, 55, 16),
+        call(server, AVE_FAMILY_DIMMER, 17, 0),
+        call(server, AVE_FAMILY_DIMMER, 55, 31),
+    ]
+
+
+async def test_group_skips_unsupported_and_ambiguous_devices(
+    hass: HomeAssistant,
+) -> None:
+    """Never infer group membership from missing, duplicate or stale addresses."""
+    server = _new_server(hass)
+    _wire_callbacks(server)
+    await server.manage_incoming_messages(
+        "li2",
+        [],
+        [
+            ["1", "A", "2", "10"],
+            ["2", "B", "2", "10"],
+            ["3", "$RGB", "2", "11"],
+            ["4", "DALI$", "2", "12"],
+            ["5", "Unknown", "2", ""],
+            ["6", "C", "2", "13"],
+        ],
+    )
+    server.update_light.reset_mock()
+    for data in (
+        ["GRP"],
+        ["GRP", "", None],
+        ["GRP", "", "10_3|11_1|12_31|13_-1|13_1_2|13_32|0xD_1"],
+    ):
+        await server.manage_incoming_messages("upd", data, [])
+    await server.manage_incoming_messages("li2", [], [])
+    await server.manage_incoming_messages("upd", ["GRP", "", "13_10"], [])
+    server.update_light.assert_not_called()
+
+
+async def test_group_respects_disabled_lights(hass: HomeAssistant) -> None:
+    """An incoming group cannot enable a disabled family."""
+    server = _new_server(hass, fetch_lights=False)
+    _wire_callbacks(server)
+    await server.manage_incoming_messages("li2", [], [["6", "C", "2", "13"]])
+    server.update_light.reset_mock()
+    await server.manage_incoming_messages("upd", ["GRP", "", "13_10"], [])
+    server.update_light.assert_not_called()

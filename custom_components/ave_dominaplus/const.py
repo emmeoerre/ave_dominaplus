@@ -42,7 +42,6 @@ AVE_UNHANDLED_UPD = {
     "SRE": "Alarm silence",
     "STO": "Alarm silence",
     "RGB": "Colorwheel update",
-    "grp": "Group dimmer",
     "epv": "Economizer values",
     "htl": "Hotel",
 }

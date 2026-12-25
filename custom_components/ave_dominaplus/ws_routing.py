@@ -47,6 +47,36 @@ def manage_pwr(server: AveWebServer, parameters: list[Any]) -> None:
     server.update_power(server, source, watts)
 
 
+def _manage_dimmer_group(server: AveWebServer, parameters: list[Any]) -> None:
+    """Resolve GRP pairs by decimal LI2 address, never by device or map ID."""
+    if not server.settings.fetch_lights or len(parameters) < 3:
+        return
+    pairs = parameters[2]
+    if not isinstance(pairs, str):
+        return
+
+    # A group carries no line/branch information. Skip ambiguous addresses.
+    by_address: dict[int, int | None] = {}
+    for device in server.raw_ldi:
+        address = device.get("address_dec")
+        if device["device_type"] != AVE_FAMILY_DIMMER or address is None:
+            continue
+        name = device["device_name"]
+        if address in by_address or name.startswith("$") or name.endswith("$"):
+            by_address[address] = None
+        else:
+            by_address[address] = device["device_id"]
+
+    for pair in pairs.split("|"):
+        match = re.fullmatch(r"([0-9]{1,10})_([0-9]{1,2})", pair)
+        if not match:
+            continue
+        address, level = map(int, match.groups())
+        device_id = by_address.get(address)
+        if device_id and level <= 31:
+            server.update_light(server, AVE_FAMILY_DIMMER, device_id, level)
+
+
 def manage_upd(
     server: AveWebServer, parameters: list[Any], records: list[list[Any]]
 ) -> None:
@@ -63,6 +93,8 @@ def manage_upd(
             int(parameters[3]),
         )
         manage_upd_ws(server, device_type, device_id, device_status)
+    elif parameters[0] in {"GRP", "grp"}:
+        _manage_dimmer_group(server, parameters)
     elif parameters[0] == "X" and parameters[1] == "A":  # ANTITHEFT AREA
         if not server.settings.fetch_sensor_areas:
             return

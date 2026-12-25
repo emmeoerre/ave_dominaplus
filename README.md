@@ -65,6 +65,11 @@ default and works independently of both light settings. To test a plug,
 identify it in the AVE web interface first. Use an empty outlet or a lamp.
 Switch it from each interface and verify the other one updates.
 
+**Dimmer groups** can update the brightness of individual dimmer lights
+when the webserver sends a group event. Each dimmer needs a unique decimal
+bus address in the device list. The integration skips ambiguous addresses.
+Group updates have been tested with simulated messages only.
+
 **Covers** report discrete states. Home Assistant shows 0% for closed, 100%
 for open and 50% for intermediate or moving states. Treat 50% as a
 placeholder. The integration cannot set a target percentage.
