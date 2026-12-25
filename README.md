@@ -180,10 +180,19 @@ unnecessary for this check.
   reload the entry. Individual alarm sensors need an event before discovery.
   Some alarm units resume reporting only after a normal arm/disarm cycle
   following a power outage.
-- **Disconnected hub** — The integration requests device and status snapshots
-  on connection, then receives live updates. It retries dropped connections.
-  If **Status** stays disconnected, check local network access and reload
-  the entry.
+- **Disconnected hub** — **Status** turns on when the webserver returns the
+  device list. If the list takes more than 15 seconds, the integration closes
+  the socket and retries automatically. Download the entry diagnostics and
+  check `runtime.websocket`. If `open` is true but `discovery_complete` is
+  false, the socket is open and discovery is pending. A rising
+  `discovery_timeouts` count means the device list repeatedly failed to arrive.
+  Check local network access if the socket stays closed.
+- **Missing live updates** — In `runtime.websocket`, `last_discovery_ms` is the
+  duration of the last successful discovery. `last_upd_at` is the UTC time
+  of the last processed `UPD` message. Quiet systems may go a while between
+  updates. The counters group received messages by command, updates by
+  subtype, rejections (`nacks`) by command and unknown messages by short tag.
+  They survive reconnects and reset when the entry reloads.
 - **Thermostat changes made on the wall** — Some webservers do not reflect
   local target changes. Compare the AVE web interface with Home Assistant
   and see [issue #35](https://github.com/emmeoerre/ave_dominaplus/issues/35).

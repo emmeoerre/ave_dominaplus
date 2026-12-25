@@ -13,6 +13,7 @@ from defusedxml import ElementTree as DefusedET
 from . import ws_routing
 from .ave_map import AveMap
 from .ws_connection_flow import on_connect_actions as ws_on_connect_actions
+from .ws_diagnostics import WebSocketDiagnostics, count_tag
 from .ws_settings import AveWebServerSettings
 
 if TYPE_CHECKING:
@@ -51,6 +52,7 @@ class AveWebServer:
         self.hass = hass
         self._session = session
         self.ws_conn: Any = None
+        self.ws_stats = WebSocketDiagnostics()
         self._connected = False
         self._has_connected_once = False
         self._logged_unavailable = False
@@ -250,6 +252,11 @@ class AveWebServer:
 
         self._notify_connection_state_changed()
 
+    def mark_discovered(self, duration_ms: int) -> None:
+        """Make entities available after device discovery on the current socket."""
+        self.ws_stats.last_discovery_ms = duration_ms
+        self._set_connected(True)
+
     async def authenticate(self) -> bool:
         """Authenticate with the WebSocket server."""
         try:
@@ -258,7 +265,7 @@ class AveWebServer:
                 protocols=["binary"],
                 heartbeat=15,
             )
-            self._set_connected(True)
+            # Entities become available only once the device list arrives.
             self.mac_address = await self.tryget_mac_address()
             self.systeminfo = await self.tryget_systeminfo()
             _LOGGER.debug("Connected to WebSocket server at %s", self.settings.host)
@@ -284,15 +291,19 @@ class AveWebServer:
             return False
         return True
 
-    async def disconnect(self) -> None:
-        """Disconnect from the web server."""
-        self.closed = True
+    def _cancel_connection_tasks(self) -> None:
+        """Stop bootstrap tasks before replacing their socket."""
         if self.connect_actions_task and not self.connect_actions_task.done():
             self.connect_actions_task.cancel()
             self.connect_actions_task = None
         if self.thermostat_fetch_task and not self.thermostat_fetch_task.done():
             self.thermostat_fetch_task.cancel()
             self.thermostat_fetch_task = None
+
+    async def disconnect(self) -> None:
+        """Disconnect from the web server."""
+        self.closed = True
+        self._cancel_connection_tasks()
         if self.ws_conn:
             await self.ws_conn.close()
             self.ws_conn = None
@@ -310,29 +321,32 @@ class AveWebServer:
 
         while not self.closed:
             try:
-                if not self._connected or self.ws_conn is None or self.ws_conn.closed:
+                if self.ws_conn is None or self.ws_conn.closed:
                     _LOGGER.debug("Attempting to connect to WebSocket server")
                     if not await self.authenticate():
                         await asyncio.sleep(5)
                         continue
 
-                if self.started:
-                    self.connect_actions_task = asyncio.create_task(
-                        ws_on_connect_actions(self)
-                    )
-
-                async for msg in self.ws_conn:
-                    if msg.type == aiohttp.WSMsgType.BINARY:
-                        await self.on_message(msg.data)
-                    elif msg.type == aiohttp.WSMsgType.ERROR:
-                        _LOGGER.debug("WebSocket error", extra={"error": msg.data})
-                        break
-
-                self._set_connected(False)
+                socket = self.ws_conn
+                self.connect_actions_task = asyncio.create_task(
+                    ws_on_connect_actions(self)
+                )
+                try:
+                    async for msg in socket:
+                        if msg.type == aiohttp.WSMsgType.BINARY:
+                            await self.on_message(msg.data)
+                        elif msg.type == aiohttp.WSMsgType.ERROR:
+                            _LOGGER.debug("WebSocket error", extra={"error": msg.data})
+                            break
+                finally:
+                    self._cancel_connection_tasks()
+                    self._set_connected(False, log_transition=not self.closed)
+                    if self.ws_conn is socket:
+                        self.ws_conn = None
+                        await socket.close()
 
             except Exception:
                 _LOGGER.exception("WebSocket connection error")
-                self._set_connected(False)
                 await asyncio.sleep(5)  # Retry after a delay
 
         _LOGGER.debug("WebSocket connection stopped")
@@ -426,6 +440,7 @@ class AveWebServer:
         self, command: str, parameters: list[Any], records: list[list[Any]]
     ) -> None:
         """Manage commands received from the web server."""
+        tag = count_tag(self.ws_stats.messages, command)
         if command == "pong":
             pass
         elif command == "ack":
@@ -438,6 +453,7 @@ class AveWebServer:
             ws_routing.manage_gsf(self, parameters, records)
         elif command == "upd":
             ws_routing.manage_upd(self, parameters, records)
+            self.ws_stats.record_update(parameters[0])
         elif command in {"ldi", "li2"}:
             ws_routing.manage_ldi_li2(self, parameters, records, command)
         elif command == "lm":
@@ -453,20 +469,13 @@ class AveWebServer:
             # IOT commands received from SU2
             pass
         elif command == "nack":
-            _LOGGER.warning(
-                "Received NACK for command: %s",
-                parameters[0] if len(parameters) > 0 else "Unknown",
+            rejected = count_tag(
+                self.ws_stats.nacks, parameters[0] if parameters else None
             )
+            _LOGGER.warning("Received NACK for command: %s", rejected)
         else:
-            _LOGGER.warning(
-                "Received unknown command %s",
-                command,
-                extra={
-                    "command": command,
-                    "parameters": parameters,
-                    "records": records,
-                },
-            )
+            count_tag(self.ws_stats.unknown, tag)
+            _LOGGER.warning("Received unknown command %s", tag)
 
     async def call_bridge(self, command: str) -> tuple[int, str | None]:
         """Call a xml "rest" bridge for common commands."""

@@ -12,6 +12,10 @@ from custom_components.ave_dominaplus.diagnostics import (
     _masked_raw_ldi,
     async_get_config_entry_diagnostics,
 )
+from custom_components.ave_dominaplus.ws_diagnostics import WebSocketDiagnostics
+from homeassistant.core import HomeAssistant
+
+from .web_server_harness import make_server
 
 
 def test_mask_mac_tail_masks_all_but_last_two_octets() -> None:
@@ -57,6 +61,9 @@ async def test_async_get_config_entry_diagnostics_masks_sensitive_data() -> None
     """Diagnostics payload should redact sensitive data and include runtime counters."""
     runtime_data = SimpleNamespace(
         is_connected=AsyncMock(return_value=True),
+        connected=True,
+        ws_conn=SimpleNamespace(closed=False),
+        ws_stats=WebSocketDiagnostics(discovery_attempts=2, discovery_timeouts=1),
         started=True,
         closed=False,
         systeminfo={"version": "1.2.3"},
@@ -120,6 +127,10 @@ async def test_async_get_config_entry_diagnostics_masks_sensitive_data() -> None
     assert "*" in diagnostics["entry"]["options"]["host"]
 
     assert diagnostics["runtime"]["connected"] is True
+    stats = diagnostics["runtime"]["websocket"]
+    assert stats["open"] and stats["discovery_complete"]
+    assert stats["discovery_attempts"] == 2
+    assert stats["discovery_timeouts"] == 1
     assert diagnostics["runtime"]["feature_flags"]["fetch_managed_plugs"] is True
     assert diagnostics["runtime"]["entity_counts"]["binary_sensors"] == 1
     assert diagnostics["runtime"]["entity_counts"]["switches"] == 2
@@ -145,3 +156,28 @@ async def test_async_get_config_entry_diagnostics_handles_missing_runtime() -> N
     diagnostics = await async_get_config_entry_diagnostics(None, config_entry)
 
     assert diagnostics["runtime"] == {}
+
+
+async def test_message_counters_exclude_payloads(hass: HomeAssistant) -> None:
+    """Count protocol tags without keeping device records or arbitrary text."""
+    server = make_server(hass)
+    assert server.ws_stats.snapshot()["last_upd_at"] is None
+    await server.manage_incoming_messages("nack", ["GSF", "Kitchen"], [])
+    await server.manage_incoming_messages("nack", [], [])
+    await server.manage_incoming_messages("nack", ["Kitchen"], [])
+    await server.manage_incoming_messages("xyz", ["Kitchen"], [["Kitchen"]])
+    await server.manage_incoming_messages("unexpected message", [], [])
+    await server.manage_incoming_messages("upd", ["D", "Kitchen"], [])
+    stats = server.ws_stats.snapshot()
+    assert stats["messages"] == {"nack": 3, "xyz": 1, "other": 1, "upd": 1}
+    assert stats["nacks"] == {"GSF": 1, "other": 2}
+    assert stats["unknown"] == {"xyz": 1, "other": 1}
+    assert stats["updates"] == {"D": 1}
+    assert stats["last_upd_at"].endswith("+00:00")
+    assert "Kitchen" not in str(stats)
+    assert "unexpected message" not in str(stats)
+    for index in range(100):
+        await server.manage_incoming_messages(f"x{index}", [], [])
+    assert len(server.ws_stats.unknown) <= 65
+    assert len(server.ws_stats.messages) <= 65
+    assert stats["unknown"] == {"xyz": 1, "other": 1}

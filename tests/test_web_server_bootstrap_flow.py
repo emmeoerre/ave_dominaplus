@@ -51,6 +51,9 @@ async def test_on_connect_actions_sends_expected_bootstrap_commands(
     ):
         await on_connect_actions(server)
 
+    assert server.connected
+    assert server.ws_stats.discovery_attempts == 1
+    assert server.ws_stats.last_discovery_ms is not None
     # Core bootstrap commands should always include LI2 and SU3.
     server.send_ws_command.assert_any_await("LI2")
     server.send_ws_command.assert_any_await("SU3")
@@ -67,7 +70,7 @@ async def test_on_connect_actions_stops_when_ldi_wait_fails(
 ) -> None:
     """Bootstrap should stop early if device list does not arrive in time."""
     server = _new_server(hass)
-    server.ws_conn = SimpleNamespace(closed=False)
+    server.ws_conn = SimpleNamespace(closed=False, close=AsyncMock())
     server.send_ws_command = AsyncMock()
 
     with (
@@ -84,6 +87,32 @@ async def test_on_connect_actions_stops_when_ldi_wait_fails(
 
     server.send_ws_command.assert_awaited_once_with("LI2")
     start_thermostats_fetch_flow_mock.assert_not_awaited()
+    server.ws_conn.close.assert_awaited_once()
+    assert server.ws_stats.discovery_timeouts == 1
+    assert server.ws_stats.last_discovery_ms is None
+    assert not server.connected
+    assert not server.closed
+
+
+async def test_stale_timeout_leaves_new_socket_alone(hass: HomeAssistant) -> None:
+    """An old bootstrap must never close a replacement connection."""
+    server = _new_server(hass)
+    server.ws_conn = SimpleNamespace(closed=False)
+    server.send_ws_command = AsyncMock()
+    replacement = SimpleNamespace(closed=False, close=AsyncMock())
+
+    async def replace_socket(_server):
+        server.ws_conn = replacement
+        return False
+
+    with patch(
+        "custom_components.ave_dominaplus.ws_connection_flow.wait_for_ldi",
+        new=replace_socket,
+    ):
+        await on_connect_actions(server)
+
+    replacement.close.assert_not_awaited()
+    assert server.ws_stats.discovery_timeouts == 0
 
 
 async def test_on_connect_actions_returns_when_ws_closed(hass: HomeAssistant) -> None:

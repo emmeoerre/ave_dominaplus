@@ -75,6 +75,11 @@ async def async_get_config_entry_diagnostics(
     if webserver is not None:
         runtime = {
             "connected": await webserver.is_connected(),
+            "websocket": {
+                "open": webserver.ws_conn is not None and not webserver.ws_conn.closed,
+                "discovery_complete": webserver.connected,
+                **webserver.ws_stats.snapshot(),
+            },
             "started": webserver.started,
             "closed": webserver.closed,
             "systeminfo": dict(webserver.systeminfo),

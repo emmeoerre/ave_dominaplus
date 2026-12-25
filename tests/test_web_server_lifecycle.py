@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from unittest.mock import AsyncMock, Mock, patch
 
 import aiohttp
@@ -16,10 +17,10 @@ from .web_server_harness import (
 )
 
 
-async def test_authenticate_success_sets_connected_and_metadata(
+async def test_authenticate_opens_socket_before_discovery(
     hass: HomeAssistant,
 ) -> None:
-    """Successful authenticate should set connection state and metadata."""
+    """Opening the socket should provide metadata while entities wait for discovery."""
     ws_conn = FakeWSConnection()
     session = FakeClientSession(ws_conn=ws_conn)
     server = make_server(hass, session)
@@ -29,7 +30,7 @@ async def test_authenticate_success_sets_connected_and_metadata(
     ok = await server.authenticate()
 
     assert ok is True
-    assert server.connected is True
+    assert server.connected is False
     assert server.ws_conn is ws_conn
     assert server.mac_address == "aa:bb:cc:dd:ee:ff"
     assert server.systeminfo == {"firmware": "1.2.3"}
@@ -197,3 +198,63 @@ async def test_on_message_invalid_utf8_is_swallowed(hass: HomeAssistant) -> None
     await server.on_message(b"\xff")
 
     server.manage_incoming_messages.assert_not_awaited()
+
+
+async def test_start_retries_stalled_discovery_on_fresh_socket(
+    hass: HomeAssistant,
+) -> None:
+    """Retry a timed-out preconnected socket and accept an empty device list."""
+    closed = asyncio.Event()
+    subscribed = asyncio.Event()
+
+    class Socket(FakeWSConnection):
+        async def close(self) -> None:
+            await super().close()
+            closed.set()
+
+        async def __anext__(self):
+            await closed.wait()
+            raise StopAsyncIteration
+
+    first = Socket()
+    second = Socket()
+    server = make_server(hass, fetch_thermostats=False)
+    server.ws_conn = first
+
+    async def reconnect() -> bool:
+        assert first.closed
+        assert not server.connected
+        closed.clear()
+        server.ws_conn = second
+        return True
+
+    async def send(command, *_args):
+        if server.ws_conn is first:
+            assert command == "LI2"
+        elif command == "LI2":
+            assert not server.connected
+            await server.manage_incoming_messages("li2", [], [])
+        elif command == "SU3":
+            subscribed.set()
+
+    async def device_list_received(_server) -> bool:
+        return server.ldi_done.is_set()
+
+    server.authenticate = AsyncMock(side_effect=reconnect)
+    server.send_ws_command = AsyncMock(side_effect=send)
+    with patch(
+        "custom_components.ave_dominaplus.ws_connection_flow.wait_for_ldi",
+        new=device_list_received,
+    ):
+        listener = asyncio.create_task(server.start())
+        try:
+            await asyncio.wait_for(subscribed.wait(), timeout=3)
+            server.authenticate.assert_awaited_once()
+            assert server.connected
+            assert server.ws_stats.discovery_attempts == 2
+            assert server.ws_stats.discovery_timeouts == 1
+        finally:
+            await server.disconnect()
+            await listener
+    assert not server.connected
+    assert second.closed

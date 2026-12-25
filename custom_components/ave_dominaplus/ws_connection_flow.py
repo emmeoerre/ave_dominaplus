@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from time import monotonic
 from typing import TYPE_CHECKING
 
 from .ave_map import AveMap
@@ -26,14 +27,25 @@ _LOGGER = logging.getLogger(__name__)
 
 async def on_connect_actions(server: AveWebServer) -> None:
     """Actions to perform after connecting to the web server."""
-    if server.ws_conn is None or server.ws_conn.closed:
+    socket = server.ws_conn
+    if socket is None or socket.closed:
         return
 
     server.ldi_done.clear()
-    # await server.send_ws_command("LDI")  # Get device list (legacy)
-    await server.send_ws_command("LI2")  # Get device list (with addresses)
-    if not await wait_for_ldi(server):
+    server.ws_stats.discovery_attempts += 1
+    started = monotonic()
+    await server.send_ws_command("LI2")
+    received = await wait_for_ldi(server)
+    if server.ws_conn is not socket or socket.closed or server.closed:
         return
+    if not received:
+        server.ws_stats.discovery_timeouts += 1
+        _LOGGER.warning("Timed out waiting for the AVE device list, reconnecting")
+        # End the receive loop so start() retries with a fresh socket.
+        await socket.close()
+        return
+
+    server.mark_discovered(round((monotonic() - started) * 1000))
 
     if server.settings.fetch_lights:
         # Get status by family type 1 (switches) and 2 (dimmers)
@@ -86,13 +98,10 @@ async def start_thermostats_fetch_flow(server: AveWebServer) -> None:
 
 
 async def wait_for_ldi(server: AveWebServer) -> bool:
-    """Wait for at least one LDI response before thermostat bootstrap."""
+    """Wait for LI2 or legacy LDI before requesting status and live updates."""
     try:
         await asyncio.wait_for(server.ldi_done.wait(), 15.0)
     except TimeoutError:
-        _LOGGER.warning(
-            "Timed out waiting for LDI response; skipping thermostat bootstrap"
-        )
         return False
     return True
 
