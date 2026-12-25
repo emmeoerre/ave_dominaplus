@@ -53,7 +53,9 @@ class AveThermostatProperties:
         props.configuration = get_record_value(2) or ""
         offset_str = get_record_value(3)
         props.offset = int(offset_str) / 10 if offset_str is not None else None
-        props.season = get_record_value(4) or ""
+        # WTS field 4 packs season in bit 0 and humidity enablement in bit 4.
+        flags = get_record_value(4)
+        props.season = str(int(flags) & 1) if flags and flags.isdecimal() else ""
         temperature_str = get_record_value(5)
         props.temperature = (
             int(temperature_str) / 10 if temperature_str is not None else 0.0

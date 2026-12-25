@@ -28,6 +28,15 @@ def test_from_wts_parses_full_record() -> None:
     assert props.local_off == 1
 
 
+@pytest.mark.parametrize(
+    ("flags", "season"), [("0", "0"), ("1", "1"), ("16", "0"), ("17", "1"), ("", "")]
+)
+def test_from_wts_separates_humidity_flag_from_season(flags: str, season: str) -> None:
+    """Humidity-enabled thermostats still expose the usual summer/winter codes."""
+    props = AveThermostatProperties.from_wts(["9"], [["1", "0", "4", "0", flags]])
+    assert props.season == season
+
+
 def test_from_wts_forced_mode_overrides_mode() -> None:
     """Forced mode flag should force mode value to 1F."""
     props = AveThermostatProperties.from_wts(
