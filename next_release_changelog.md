@@ -1,16 +1,11 @@
-## AVE Dominaplus v1.7.0-beta1
+## ave_dominaplus — v1.7.0
 
-This opt-in prerelease includes the device registry fix and experimental support for managed plugs and power readings. Please help verify the new features on AVE hardware.
+Highlights
 
-- **Managed plugs** ([#40](https://github.com/emmeoerre/ave_dominaplus/issues/40)) appear as outlet switches with on, off, toggle and live status. **Get managed plugs** is enabled by default and independent of the light settings.
-- **Power sensors** appear on managed plugs, lights and dimmers when the webserver reports watts, including 0 W. Devices that only report on/off state keep their existing controls. The [energy guide](https://github.com/emmeoerre/ave_dominaplus/blob/v1.7.0-beta1/README.md#track-energy-in-kwh) explains how to estimate kWh in Home Assistant.
-- **Diagnostics** include a `runtime.power` section with reporting device IDs, families, counts and latest watts.
-- **Device registry** ([#38](https://github.com/emmeoerre/ave_dominaplus/issues/38)) uses the newer parent-device API where available to address the startup deprecation warnings. Existing IDs, device relationships and custom names are preserved.
+- **Managed plugs** now appear as outlet switches in Home Assistant. You can turn them on and off and see live status updates. **Get managed plugs** is enabled by default and works independently of the light settings. Thanks to @Samiffa for testing on real hardware ([#40](https://github.com/emmeoerre/ave_dominaplus/issues/40)).
+- **Power sensors** are experimental. A managed plug, light or dimmer gets a Power sensor when the webserver first reports watts, including 0 W. See the [energy guide](https://github.com/emmeoerre/ave_dominaplus/blob/v1.7.0/README.md#track-energy-in-kwh) to estimate kWh in Home Assistant.
+- **Diagnostics** now show which devices report power and their latest readings under `runtime.power`.
+- **Device registry** updates fix the `via_device` deprecation warning at startup on newer Home Assistant versions. Existing entity IDs, device relationships and custom names are preserved ([#38](https://github.com/emmeoerre/ave_dominaplus/issues/38)).
+- **Branding** now includes a local icon and logo. Thanks to @frenck ([#37](https://github.com/emmeoerre/ave_dominaplus/pull/37)).
 
-### Install or roll back
-
-In HACS, open the AVE Dominaplus menu, choose **Redownload**, select **v1.7.0-beta1** under **Need a different version?** and restart Home Assistant after downloading. To roll back, repeat with **v1.6.1**. No manual device migration is needed.
-
-### What to test
-
-Check that the expected outlets appear. Try an empty outlet or a lamp and verify that changes from each interface appear in the other. If AVE displays watts, compare them with the Power sensor. Please share feedback on [#40](https://github.com/emmeoerre/ave_dominaplus/issues/40) and report any remaining device registry warnings on [#38](https://github.com/emmeoerre/ave_dominaplus/issues/38).
+After updating in HACS, restart Home Assistant. No manual migration is needed.

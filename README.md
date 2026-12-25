@@ -8,10 +8,6 @@ uses WebSocket updates. You can use it without an AVE Cloud account.
 [Power and energy](#power-and-energy) · [Troubleshooting](#troubleshooting) ·
 [Example automations](#example-automations)
 
-> **Experimental in v1.7.0-beta1** — Managed plugs and automatic power sensors
-> have been tested with simulated AVE messages. We still need feedback from
-> installations with compatible hardware. See [issue #40](https://github.com/emmeoerre/ave_dominaplus/issues/40).
-
 ## Installation
 
 ### Before you start
@@ -56,7 +52,7 @@ To change these settings later, open the AVE entry menu and select
 | Webserver | Hub connectivity binary sensor | Always present |
 | On/off light | Switch by default. Turn off **On/Off lights as switches** to create lights instead. | Get lights |
 | Dimmer | Light with on/off and brightness controls | Get lights |
-| Managed plug (experimental) | Outlet switch with on, off, toggle and live state | Get managed plugs |
+| Managed plug | Outlet switch with on, off, toggle and live state | Get managed plugs |
 | Metered light, dimmer or plug (experimental) | [Power sensor in watts](#power-and-energy) on the same device | Follows the device's setting |
 | Shutter, blind or window | Cover with open, close and stop controls | Get covers |
 | Thermostat | Climate entity and read-only Offset sensor in °C | Get thermostats |
@@ -89,6 +85,9 @@ import, economizer controls and importing AVE energy charts.
 ## Power and energy
 
 ### Find a power sensor
+
+Power metering is experimental. The integration detects it automatically
+on devices that report watts. Feedback from metered installations is welcome.
 
 Open the device in Home Assistant and look for **Power** (W). The sensor
 appears when the webserver first reports a valid watt reading for that
