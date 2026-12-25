@@ -1,10 +1,11 @@
-ave_dominaplus — v1.6.1
+## ave_dominaplus — v1.7.0
 
 Highlights
-- Fix Home Assistant's "Entity has an area but no name of its own" warnings after the 1.6.0 naming update.
-- On setup, move legacy area assignments from unnamed switches, lights, covers, and thermostats to their AVE device when its area is unset or matches. The entity then inherits the device's area.
-- Preserve existing entity IDs, custom names, and room assignments. Conflicting area assignments are left intact for manual resolution.
 
-After updating, restart Home Assistant to apply the migration. No separate repair script is needed.
+- **Managed plugs** now appear as outlet switches in Home Assistant. You can turn them on and off and see live status updates. **Get managed plugs** is enabled by default and works independently of the light settings. Thanks to @Samiffa for testing on real hardware ([#40](https://github.com/emmeoerre/ave_dominaplus/issues/40)).
+- **Power sensors** are experimental. A managed plug, light or dimmer gets a Power sensor when the webserver first reports watts, including 0 W. See the [energy guide](https://github.com/emmeoerre/ave_dominaplus/blob/v1.7.0/README.md#track-energy-in-kwh) to estimate kWh in Home Assistant.
+- **Diagnostics** now show which devices report power and their latest readings under `runtime.power`.
+- **Device registry** updates fix the `via_device` deprecation warning at startup on newer Home Assistant versions. Existing entity IDs, device relationships and custom names are preserved ([#38](https://github.com/emmeoerre/ave_dominaplus/issues/38)).
+- **Branding** now includes a local icon and logo. Thanks to @frenck ([#37](https://github.com/emmeoerre/ave_dominaplus/pull/37)).
 
-If a warning remains because the entity and device have conflicting areas, select the intended area on the AVE device and clear the entity's area. If the entity needs a separate area, give it its own name in Home Assistant's entity settings instead.
+After updating in HACS, restart Home Assistant. No manual migration is needed.

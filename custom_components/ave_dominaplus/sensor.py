@@ -1,10 +1,17 @@
-"""Binary sensor platform for AVE dominaplus integration."""
+"""Sensor platform for AVE dominaplus integration."""
+
+from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import UnitOfPower
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
@@ -13,6 +20,10 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import AVE_FAMILY_THERMOSTAT
 from .device_info import build_endpoint_device_info, sync_device_registry_name
 from .web_server import AveWebServer
+
+if TYPE_CHECKING:
+    from .light import DimmerLight
+    from .switch import AveSwitch
 
 _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 1
@@ -23,7 +34,7 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up AVE dominaplus number entities.
+    """Set up AVE dominaplus sensors.
 
     Args:
         hass: Home Assistant instance.
@@ -38,6 +49,7 @@ async def async_setup_entry(
         raise ConfigEntryNotReady(connection_error)
 
     await webserver.set_async_add_number_entities(async_add_entities)
+    webserver.update_power = update_power
     await webserver.set_update_th_offset(update_th_offset)
     if not webserver.settings.fetch_thermostats:
         return
@@ -54,11 +66,13 @@ async def adopt_existing_sensors(server: AveWebServer, entry: ConfigEntry) -> No
         for entity in entities:
             if not (entity.platform == "ave_dominaplus" and entity.domain == "sensor"):
                 continue
-            # Check if the sensor is already registered
+            # Power sensors are rediscovered on their first reading after reload.
+            parts = entity.unique_id.rsplit("_", 4)
+            if len(parts) != 5 or parts[1:3] != ["thermostat", "offset"]:
+                continue
             if entity.unique_id not in server.numbers:
-                # Create a new sensor instance
-                family = int(entity.unique_id.split("_")[4])
-                ave_device_id = int(entity.unique_id.split("_")[5])
+                family = int(parts[3])
+                ave_device_id = int(parts[4])
                 ave_name = None
                 if server.settings.get_entity_names and entity.original_name:
                     ave_name = _offset_source_name(entity.original_name)
@@ -158,6 +172,71 @@ def update_th_offset(
         server.async_add_number_entities(
             [number]
         )  # Add the new sensor to Home Assistant
+
+
+def update_power(
+    server: AveWebServer, source: AveSwitch | DimmerLight, watts: int
+) -> None:
+    """Create one power sensor per reporting endpoint, including a first zero."""
+    key = (source.family, source.ave_device_id)
+    if sensor := server.power_sensors.get(key):
+        sensor.update_reading(watts)
+        return
+    sensor = PowerSensor(server, source, watts)
+    server.power_sensors[key] = sensor
+    server.async_add_number_entities([sensor])
+
+
+class PowerSensor(SensorEntity):
+    """Instantaneous power reported by an AVE light, dimmer or managed plug."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_translation_key = "power"
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfPower.WATT
+
+    def __init__(
+        self, server: AveWebServer, source: AveSwitch | DimmerLight, watts: int
+    ) -> None:
+        """Attach the measurement to the same HA device as its control."""
+        self._server = server
+        hub = (
+            server.config_entry_unique_id
+            or server.config_entry_id
+            or server.mac_address
+        )
+        self._attr_unique_id = f"ave_{hub}_power_{source.family}_{source.ave_device_id}"
+        self._attr_device_info = source.device_info
+        self._attr_native_value = watts
+        self.reports = 1
+
+    async def async_added_to_hass(self) -> None:
+        """Register for connection state changes."""
+        await super().async_added_to_hass()
+        self._server.register_availability_entity(self)
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Stop receiving connection state changes."""
+        self._server.unregister_availability_entity(self)
+        await super().async_will_remove_from_hass()
+
+    @property
+    def available(self) -> bool:
+        """Wait for a fresh reading after a disconnect."""
+        return self._server.connected and self.native_value is not None
+
+    def clear_reading(self) -> None:
+        """Drop stale watts before the server publishes its connection change."""
+        self._attr_native_value = None
+
+    def update_reading(self, watts: int) -> None:
+        """Keep the latest reading even when several arrive before HA attaches."""
+        self.reports += 1
+        self._attr_native_value = watts
+        if self.hass is not None and self.entity_id is not None:
+            self.async_write_ha_state()
 
 
 class ThermostatOffset(SensorEntity):

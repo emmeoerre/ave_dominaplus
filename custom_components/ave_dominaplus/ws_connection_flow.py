@@ -10,6 +10,7 @@ from .ave_map import AveMap
 from .const import (
     AVE_FAMILY_ANTITHEFT_AREA,
     AVE_FAMILY_DIMMER,
+    AVE_FAMILY_MANAGED_PLUG,
     AVE_FAMILY_ONOFFLIGHTS,
     AVE_FAMILY_SCENARIO,
     AVE_FAMILY_SHUTTER_HUNG,
@@ -39,6 +40,12 @@ async def on_connect_actions(server: AveWebServer) -> None:
         await server.send_ws_command("GSF", [str(AVE_FAMILY_ONOFFLIGHTS)])
         await server.send_ws_command("GSF", [str(AVE_FAMILY_DIMMER)])
 
+    if server.settings.fetch_managed_plugs and any(
+        device["device_type"] == AVE_FAMILY_MANAGED_PLUG for device in server.raw_ldi
+    ):
+        await server.send_ws_command("GSF", [str(AVE_FAMILY_MANAGED_PLUG)])
+        await server.send_ws_command("WSF", [str(AVE_FAMILY_MANAGED_PLUG)])
+
     if server.settings.fetch_covers:
         await server.send_ws_command("GSF", [str(AVE_FAMILY_SHUTTER_ROLLING)])
         await server.send_ws_command("GSF", [str(AVE_FAMILY_SHUTTER_SLIDING)])
@@ -56,10 +63,10 @@ async def on_connect_actions(server: AveWebServer) -> None:
     if server.settings.fetch_thermostats:
         await start_thermostats_fetch_flow(server)
 
-    await server.send_ws_command("SU3")  # Start streaming updates (most of them)
-
-    # Starts streaming some other updates (UPD for TLO and XU, NET and CLD)
-    # await server.send_ws_command("SU2")
+    # Like Akomi, request cached nonzero power readings before live updates.
+    if server.power_sources:
+        await server.send_ws_command("SU2")
+    await server.send_ws_command("SU3")
 
 
 async def start_thermostats_fetch_flow(server: AveWebServer) -> None:

@@ -12,6 +12,7 @@ class AveWebServerSettings:
     fetch_sensor_areas: bool
     fetch_sensors: bool
     fetch_lights: bool
+    fetch_managed_plugs: bool
     fetch_covers: bool
     fetch_scenarios: bool
     fetch_thermostats: bool
@@ -23,6 +24,7 @@ class AveWebServerSettings:
         self.fetch_sensor_areas = False
         self.fetch_sensors = False
         self.fetch_lights = True
+        self.fetch_managed_plugs = True
         self.fetch_covers = True
         self.fetch_scenarios = True
         self.fetch_thermostats = True
@@ -39,6 +41,7 @@ class AveWebServerSettings:
         settings.fetch_sensor_areas = options.get("fetch_sensor_areas", False)
         settings.fetch_sensors = options.get("fetch_sensors", False)
         settings.fetch_lights = options.get("fetch_lights", True)
+        settings.fetch_managed_plugs = options.get("fetch_managed_plugs", True)
         settings.fetch_covers = options.get("fetch_covers", True)
         settings.fetch_scenarios = options.get("fetch_scenarios", True)
         settings.fetch_thermostats = options.get("fetch_thermostats", True)

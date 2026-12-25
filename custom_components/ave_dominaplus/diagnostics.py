@@ -87,13 +87,32 @@ async def async_get_config_entry_diagnostics(
                 "lights": len(webserver.lights),
                 "covers": len(webserver.covers),
                 "thermostats": len(webserver.thermostats),
-                "sensors": len(webserver.numbers),
+                "sensors": len(webserver.numbers) + len(webserver.power_sensors),
+                "power_sensors": len(webserver.power_sensors),
+            },
+            "power": {
+                "eligible_devices": len(webserver.power_sources),
+                "messages_received": webserver.power_messages,
+                "invalid_messages": webserver.power_invalid,
+                "unmatched_messages": webserver.power_unmatched,
+                "devices": [
+                    {
+                        "device_id": device_id,
+                        "device_type": family,
+                        "reports": sensor.reports,
+                        "latest_watts": sensor.native_value,
+                    }
+                    for (family, device_id), sensor in sorted(
+                        webserver.power_sensors.items()
+                    )
+                ],
             },
             "feature_flags": {
                 "get_entity_names": webserver.settings.get_entity_names,
                 "fetch_sensor_areas": webserver.settings.fetch_sensor_areas,
                 "fetch_sensors": webserver.settings.fetch_sensors,
                 "fetch_lights": webserver.settings.fetch_lights,
+                "fetch_managed_plugs": webserver.settings.fetch_managed_plugs,
                 "fetch_covers": webserver.settings.fetch_covers,
                 "fetch_scenarios": webserver.settings.fetch_scenarios,
                 "fetch_thermostats": webserver.settings.fetch_thermostats,

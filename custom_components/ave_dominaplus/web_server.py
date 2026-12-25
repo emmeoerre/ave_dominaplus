@@ -20,6 +20,10 @@ if TYPE_CHECKING:
 
     from homeassistant.core import HomeAssistant
 
+    from .light import DimmerLight
+    from .sensor import PowerSensor
+    from .switch import AveSwitch
+
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -81,6 +85,13 @@ class AveWebServer:
         self.thermostat_lmc_done = asyncio.Event()
         self.connect_actions_task: asyncio.Task | None = None
         self.thermostat_fetch_task: asyncio.Task | None = None
+        # PWR identifies its source by device ID alone. Rebuild this index on LI2.
+        self.power_sources: dict[int, AveSwitch | DimmerLight] = {}
+        self.power_sensors: dict[tuple[int, int], PowerSensor] = {}
+        self.update_power: Any = None
+        self.power_messages = 0
+        self.power_invalid = 0
+        self.power_unmatched = 0
         self.numbers: dict = {}  # Track number entities by unique ID
         self.async_add_number_entities: Any = None
         self.update_th_offset: Any = None
@@ -215,6 +226,10 @@ class AveWebServer:
             return
 
         self._connected = connected
+        if not connected:
+            self.power_sources.clear()
+            for sensor in self.power_sensors.values():
+                sensor.clear_reading()
 
         if connected:
             self._has_connected_once = True
@@ -417,6 +432,8 @@ class AveWebServer:
             _LOGGER.debug("Received ACK for command: %s", parameters[0])
         elif command == "ping":
             await self.send_ws_command("PONG")
+        elif command == "pwr":
+            ws_routing.manage_pwr(self, parameters)
         elif command == "gsf":
             ws_routing.manage_gsf(self, parameters, records)
         elif command == "upd":

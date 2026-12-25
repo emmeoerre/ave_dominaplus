@@ -9,6 +9,7 @@
           "get_entities_names": "Use names from webserver",
           "fetch_sensor_areas": "Get antitheft sensor areas",
           "fetch_sensors": "Get individual antitheft sensors",
+          "fetch_managed_plugs": "Get managed plugs",
           "fetch_lights": "Get lights",
           "lights_options": "Lights options",
           "fetch_covers": "Get covers",
@@ -33,6 +34,7 @@
           "get_entities_names": "Use names from webserver",
           "fetch_sensor_areas": "Get antitheft sensor areas",
           "fetch_sensors": "Get individual antitheft sensors",
+          "fetch_managed_plugs": "Get managed plugs",
           "fetch_lights": "Get lights",
           "lights_options": "Lights options",
           "fetch_covers": "Get covers",
@@ -61,6 +63,7 @@
           "get_entities_names": "Use names from webserver",
           "fetch_sensor_areas": "Get antitheft sensor areas",
           "fetch_sensors": "Get individual antitheft sensors",
+          "fetch_managed_plugs": "Get managed plugs",
           "fetch_lights": "Get lights",
           "lights_options": "Lights options",
           "fetch_covers": "Get covers",
@@ -101,6 +104,7 @@
     "antitheft_areas": { "name": "Dominaplus Antitheft Areas" },
     "scenarios": { "name": "Dominaplus Scenarios" },
     "light": { "name": "Light {id}" },
+    "managed_plug": { "name": "Managed plug {id}" },
     "dimmer": { "name": "Dimmer {id}" },
     "shutter": { "name": "Shutter {id}" },
     "blind": { "name": "Blind {id}" },
@@ -122,6 +126,7 @@
       "scenario_run": { "name": "Run" }
     },
     "sensor": {
+      "power": { "name": "Power" },
       "thermostat_offset": { "name": "Offset" }
     }
   }
