@@ -1,4 +1,16 @@
 {
+  "services": {
+    "capture_thermostat": {
+      "name": "Registra variazioni del termostato",
+      "description": "Ascolta per 40 secondi. Premi ▲ una volta dopo 10 secondi, poi ▼ dopo altri 10 secondi. Attendi il resoconto filtrato. L’azione non modifica le impostazioni del dispositivo.",
+      "fields": {
+        "entity_id": {
+          "name": "Termostato",
+          "description": "Seleziona il termostato AVE su cui agirai."
+        }
+      }
+    }
+  },
   "config": {
     "step": {
       "user": {

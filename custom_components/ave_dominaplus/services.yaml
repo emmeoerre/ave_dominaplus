@@ -1,0 +1,9 @@
+capture_thermostat:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          filter:
+            - integration: ave_dominaplus
+              domain: climate

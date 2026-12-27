@@ -1,4 +1,16 @@
 {
+  "services": {
+    "capture_thermostat": {
+      "name": "Capture thermostat changes",
+      "description": "Listens for 40 seconds. Press ▲ once after 10 seconds, then ▼ after another 10 seconds. Wait for the filtered report. No device settings are changed by the action.",
+      "fields": {
+        "entity_id": {
+          "name": "Thermostat",
+          "description": "Choose the AVE thermostat you will operate."
+        }
+      }
+    }
+  },
   "config": {
     "step": {
       "user": {

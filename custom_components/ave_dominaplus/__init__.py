@@ -20,6 +20,7 @@ from .device_info import (
     is_structural_parent_identifier,
     migrate_primary_entity_areas,
 )
+from .thermostat_capture import async_register_capture
 from .web_server import AveWebServer
 
 if TYPE_CHECKING:
@@ -43,6 +44,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the AVE ws integration."""
+    async_register_capture(hass)
     return True
 
 
