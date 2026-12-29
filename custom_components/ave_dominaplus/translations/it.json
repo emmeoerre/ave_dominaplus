@@ -2,8 +2,12 @@
   "services": {
     "capture_thermostat": {
       "name": "Registra variazioni del termostato",
-      "description": "Ascolta per 40 secondi. Premi ▲ una volta dopo 10 secondi, poi ▼ dopo altri 10 secondi. Attendi il resoconto filtrato. L’azione non modifica le impostazioni del dispositivo.",
+      "description": "Registra per 40 secondi. Nei primi 15 secondi cambia la temperatura impostata sul termostato e mantienila fino alla fine della prova.",
       "fields": {
+        "experimental_query": {
+          "name": "Lettura sperimentale del setpoint",
+          "description": "Solo per ABTM03C. Se il termostato risponde alla richiesta della temperatura ambiente, invia una volta la richiesta 0x62. Abbiamo dedotto il comando da altre richieste, ma non abbiamo mai visto il software AVE inviarlo. Non sappiamo come reagirà il termostato. Lascia l’opzione disattivata per il solo ascolto."
+        },
         "entity_id": {
           "name": "Termostato",
           "description": "Seleziona il termostato AVE su cui agirai."

@@ -7,3 +7,8 @@ capture_thermostat:
           filter:
             - integration: ave_dominaplus
               domain: climate
+    experimental_query:
+      required: false
+      default: false
+      selector:
+        boolean: {}

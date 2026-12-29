@@ -1,4 +1,4 @@
-"""Short, read-only thermostat trace for diagnosing physical setpoint changes."""
+"""Short, opt-in thermostat trace for diagnosing physical setpoint changes."""
 
 from __future__ import annotations
 
@@ -26,6 +26,8 @@ if TYPE_CHECKING:
 
 SERVICE = "capture_thermostat"
 WINDOW = 40
+CONTROL_AT = 24
+CONTROL_WAIT = 3
 MAX_EVENTS = 64
 _GS = b"\x1d"
 _RS = b"\x1e"
@@ -34,6 +36,21 @@ _RS = b"\x1e"
 def _frame(command: bytes) -> bytes:
     body = b"\x02" + command + b"\x03"
     return body + f"{reduce(xor, body, 255):02X}".encode() + b"\x04"
+
+
+def _zone_master(address: int) -> bool:
+    """Only direct zone masters. Do not query group or subordinate addresses."""
+    return 0x10 <= address <= 0xE0 and address % 16 == 0
+
+
+def _read_request(address: int, selector: int) -> bytes:
+    """Build only the two fixed class-24 requests, with no value field."""
+    if not _zone_master(address) or selector not in (0x37, 0x62):
+        raise ValueError("Invalid thermostat query")
+    packet = bytes((0xC0, 7, address, 1, 0xC0, selector))
+    checksum = 65535 - sum(255 - byte for byte in packet)
+    data = packet + checksum.to_bytes(2, "big")
+    return _frame(b"ABM" + _GS + data.hex().upper().encode("ascii"))
 
 
 def _batch(count: bytes, data: bytes) -> list[bytes]:
@@ -62,6 +79,8 @@ class _Trace:
 
     device: int
     address: int
+    experimental: bool = False
+    probe: dict[str, int | str] = field(default_factory=dict)
     events: list[dict[str, Any]] = field(default_factory=list)
     bus_frames: int = 0
     invalid: int = 0
@@ -88,7 +107,30 @@ class _Trace:
             event["opcode"] = f"{packet[5]:02X}"
             if len(packet) == 10 and packet[0] >> 3 in (2, 17, 23):
                 event["value"] = int.from_bytes(packet[6:8], "big", signed=True)
+            if packet[0] >> 3 == 9:
+                event["peer_type"] = (
+                    f"{packet[4] >> 4 if direction == 'from_thermostat' else packet[4] & 15:X}"
+                )
+                if len(packet) == 10:
+                    event["payload"] = packet[6:8].hex(" ").upper()
+        if self.experimental:
+            self._observe_probe(packet, round(elapsed * 1000))
         self._record(elapsed, **event)
+
+    def _observe_probe(self, packet: bytes, ms: int) -> None:
+        """Require our echoed query followed by a direct, addressed measurement."""
+        if packet[:2] == b"\xc0\x07" and packet[2:5] == bytes((self.address, 1, 0xC0)):
+            if packet[5] == 0x37 and "ambient_sent_ms" in self.probe:
+                self.probe.setdefault("ambient_echo_ms", ms)
+            if packet[5] == 0x62 and "setpoint_sent_ms" in self.probe:
+                self.probe.setdefault("setpoint_echo_ms", ms)
+        elif (
+            packet[:6] == bytes((0xB8, 9, 1, self.address, 0x0C, 0x23))
+            and "ambient_echo_ms" in self.probe
+            and "status" not in self.probe
+            and -500 <= int.from_bytes(packet[6:8], "big", signed=True) <= 1000
+        ):
+            self.probe.setdefault("ambient_reply_ms", ms)
 
     def parse(self, body: bytes, elapsed: float) -> dict[str, int] | None:
         """Return a matching WTS snapshot or record a filtered event."""
@@ -174,18 +216,47 @@ async def _listen(
     start = loop.time()
     await ws.send_bytes(_frame(b"SU3"))
     await ws.send_bytes(_frame(b"ABR\x1dSTM"))
-    deadline = start + WINDOW
-    try:
-        async with asyncio.timeout_at(deadline):
-            while loop.time() < deadline:
-                await receive()
-    except TimeoutError:
-        if loop.time() < deadline:
-            raise
+
+    async def collect_until(deadline: float) -> None:
+        timer = asyncio.timeout_at(deadline)
+        try:
+            async with timer:
+                while loop.time() < deadline:
+                    await receive()
+        except TimeoutError:
+            if not timer.expired():
+                raise
+
+    if trace.experimental:
+        # Only a responding ABTM03C on a single, ordinary zone address.
+        if before["responding"] != 1 or ((before["configuration"] >> 1) & 7) != 4:
+            trace.probe["status"] = "skipped_model_or_offline"
+        elif not _zone_master(trace.address):
+            trace.probe["status"] = "skipped_address"
+        else:
+            await collect_until(start + CONTROL_AT)
+            if trace.omitted or loop.time() >= start + WINDOW - CONTROL_WAIT:
+                trace.probe["status"] = "skipped_incomplete_window"
+            else:
+                trace.probe["ambient_sent_ms"] = round((loop.time() - start) * 1000)
+                await ws.send_bytes(_read_request(trace.address, 0x37))
+                await collect_until(loop.time() + CONTROL_WAIT)
+                if "ambient_reply_ms" not in trace.probe:
+                    trace.probe["status"] = "skipped_no_ambient_reply"
+                elif trace.omitted or loop.time() >= start + WINDOW:
+                    trace.probe["status"] = "skipped_incomplete_window"
+                else:
+                    trace.probe["setpoint_sent_ms"] = round(
+                        (loop.time() - start) * 1000
+                    )
+                    await ws.send_bytes(_read_request(trace.address, 0x62))
+                    trace.probe["status"] = "sent_once"
+    await collect_until(start + WINDOW)
     await ws.send_bytes(_frame(b"ABR\x1dSPM"))
     after = await read_status()
     return {
         "seconds": WINDOW,
+        **({"probe": trace.probe} if trace.experimental else {}),
         "before": before,
         "after": after,
         "bus_frames": trace.bus_frames,
@@ -256,7 +327,13 @@ def async_register_capture(hass: HomeAssistant) -> None:
         try:
             return await entry.async_create_background_task(
                 hass,
-                _capture(hass, server.settings.host, _Trace(device, address)),
+                _capture(
+                    hass,
+                    server.settings.host,
+                    _Trace(
+                        device, address, experimental=call.data["experimental_query"]
+                    ),
+                ),
                 "AVE thermostat capture",
             )
         finally:
@@ -267,6 +344,11 @@ def async_register_capture(hass: HomeAssistant) -> None:
         DOMAIN,
         SERVICE,
         capture,
-        schema=vol.Schema({vol.Required("entity_id"): cv.entity_id}),
+        schema=vol.Schema(
+            {
+                vol.Required("entity_id"): cv.entity_id,
+                vol.Optional("experimental_query", default=False): bool,
+            }
+        ),
         supports_response=SupportsResponse.ONLY,
     )

@@ -2,8 +2,12 @@
   "services": {
     "capture_thermostat": {
       "name": "Capture thermostat changes",
-      "description": "Listens for 40 seconds. Press ▲ once after 10 seconds, then ▼ after another 10 seconds. Wait for the filtered report. No device settings are changed by the action.",
+      "description": "Captures for 40 seconds. Change the target on the wall thermostat in the first 15 seconds and leave it there until the test ends.",
       "fields": {
+        "experimental_query": {
+          "name": "Experimental setpoint query",
+          "description": "ABTM03C only. If the thermostat answers an ambient temperature request, send 0x62 once. We inferred this request and have not seen AVE software send it. The device’s response is unknown. Leave off for passive monitoring."
+        },
         "entity_id": {
           "name": "Thermostat",
           "description": "Choose the AVE thermostat you will operate."
